@@ -89,10 +89,10 @@ export async function buildPrintPdf(options: {
 
   const total = layout.pages.length;
   let done = 0;
-  const cache = new Map<CardSide, Promise<typeof embedType>>();
-  type embedType = Awaited<ReturnType<typeof canvasToEmbed>>;
+  type EmbedType = Awaited<ReturnType<typeof canvasToEmbed>>;
+  const cache = new Map<CardSide, Promise<EmbedType | null>>();
 
-  const getEmbed = (side: CardSide): Promise<embedType | null> => {
+  const getEmbed = (side: CardSide): Promise<EmbedType | null> => {
     const cached = cache.get(side);
     if (cached) return cached;
     const input = side === 'front' ? front : back;
