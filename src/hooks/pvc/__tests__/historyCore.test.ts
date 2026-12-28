@@ -55,10 +55,11 @@ describe('history core', () => {
   it('handles many edits before any render', () => {
     const core = rapidEdits(50, 100);
     expect(core.present).toBe(1000);
+    expect(core.past.length).toBe(50);
     let steps = 0;
     while (historyUndo(core)) steps += 1;
-    expect(steps).toBe(100);
-    expect(core.present).toBe(0);
+    expect(steps).toBe(50);
+    expect(core.present).toBe(500);
   });
 
   it('caps the undo stack at the limit', () => {
@@ -67,7 +68,14 @@ describe('history core', () => {
     let steps = 0;
     while (historyUndo(core)) steps += 1;
     expect(steps).toBe(10);
-    expect(core.present).toBe(310);
+    expect(core.present).toBe(300);
+  });
+
+  it('supports a zero limit without retaining undo entries', () => {
+    const core = rapidEdits(0, 5);
+    expect(core.present).toBe(50);
+    expect(core.past).toEqual([]);
+    expect(historyUndo(core)).toBe(false);
   });
 
   it('reset clears both stacks and replaces the present', () => {

@@ -70,3 +70,16 @@ export const cardPresets: CardPreset[] = [
 export function getPresetById(id: string): CardPreset {
   return cardPresets.find((p) => p.id === id) ?? cardPresets[cardPresets.length - 1];
 }
+
+/** Validate custom or preset card dimensions (canonical millimetres). */
+export function validateCardDimensions(dimensions: { widthMm: number; heightMm: number }): string | null {
+  if (
+    !Number.isFinite(dimensions.widthMm) ||
+    !Number.isFinite(dimensions.heightMm) ||
+    dimensions.widthMm <= 0 ||
+    dimensions.heightMm <= 0
+  ) {
+    return 'Card width and height must be positive finite numbers.';
+  }
+  return null;
+}

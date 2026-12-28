@@ -52,11 +52,14 @@ export function mmToPoints(mm: number): number {
 }
 
 export function aspectRatio(widthMm: number, heightMm: number): number {
+  if (!Number.isFinite(widthMm) || !Number.isFinite(heightMm) || widthMm <= 0 || heightMm <= 0) {
+    return Number.NaN;
+  }
   return widthMm / heightMm;
 }
 
 export function describeAspectRatio(widthMm: number, heightMm: number): string {
-  const ratio = widthMm / heightMm;
+  const ratio = aspectRatio(widthMm, heightMm);
   if (!Number.isFinite(ratio) || ratio <= 0) return '—';
   return ratio >= 1 ? `${roundTo(ratio, 2)} : 1` : `1 : ${roundTo(1 / ratio, 2)}`;
 }

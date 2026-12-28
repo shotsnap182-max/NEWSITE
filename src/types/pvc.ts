@@ -2,9 +2,17 @@ export type LengthUnit = 'mm' | 'cm' | 'in';
 export type FitMode = 'contain' | 'cover' | 'manual';
 export type CardSide = 'front' | 'back';
 export type PaperOrientation = 'portrait' | 'landscape';
-export type Arrangement = 'front-only' | 'front-back';
+export type Arrangement = 'front-only' | 'back-only' | 'front-back';
+export type DuplexMode = 'single-sided' | 'flip-long-edge' | 'flip-short-edge';
 export type AlignH = 'left' | 'center' | 'right';
 export type AlignV = 'top' | 'middle' | 'bottom';
+
+export interface CutGuideSegment {
+  x1Mm: number;
+  y1Mm: number;
+  x2Mm: number;
+  y2Mm: number;
+}
 
 /** Canonical physical dimensions in millimetres. */
 export interface CardDimensions {

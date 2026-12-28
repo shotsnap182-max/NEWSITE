@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { toMm, fromMm, mmToPx, mmToPoints, aspectRatio, describeAspectRatio } from '@/utils/pvc/dimensionUtils';
+import {
+  toMm,
+  fromMm,
+  formatLength,
+  roundTo,
+  mmToPx,
+  mmToPoints,
+  aspectRatio,
+  describeAspectRatio,
+} from '@/utils/pvc/dimensionUtils';
 import { A4 } from '@/utils/pvc/printLayoutEngine';
 
 describe('length conversion', () => {
@@ -18,6 +27,13 @@ describe('length conversion', () => {
   it('round-trips values', () => {
     expect(fromMm(toMm(3.7, 'in'), 'in')).toBeCloseTo(3.7, 10);
     expect(fromMm(toMm(8.56, 'cm'), 'cm')).toBeCloseTo(8.56, 10);
+  });
+
+  it('formats lengths with rounding and unit suffix', () => {
+    expect(roundTo(3.14159, 2)).toBe(3.14);
+    expect(formatLength(85.6, 'mm')).toBe('85.6 mm');
+    expect(formatLength(85.6, 'cm', 2)).toBe('8.56 cm');
+    expect(formatLength(25.4, 'in', 2)).toBe('1 in');
   });
 });
 
@@ -50,9 +66,19 @@ describe('aspect ratio helpers', () => {
     expect(aspectRatio(85.6, 54)).toBeCloseTo(1.585, 3);
   });
 
-  it('describes ratios in both directions', () => {
+  it('returns NaN for zero, negative, or non-finite inputs', () => {
+    expect(Number.isNaN(aspectRatio(85.6, 0))).toBe(true);
+    expect(Number.isNaN(aspectRatio(0, 54))).toBe(true);
+    expect(Number.isNaN(aspectRatio(-10, -5))).toBe(true);
+    expect(Number.isNaN(aspectRatio(Number.NaN, 54))).toBe(true);
+    expect(Number.isNaN(aspectRatio(85.6, Number.POSITIVE_INFINITY))).toBe(true);
+  });
+
+  it('describes ratios in both directions and rejects invalid dimensions', () => {
     expect(describeAspectRatio(105, 74)).toBe('1.42 : 1');
     expect(describeAspectRatio(74, 105)).toBe('1 : 1.42');
     expect(describeAspectRatio(0, 10)).toBe('—');
+    expect(describeAspectRatio(-10, -5)).toBe('—');
+    expect(describeAspectRatio(Number.NaN, 10)).toBe('—');
   });
 });

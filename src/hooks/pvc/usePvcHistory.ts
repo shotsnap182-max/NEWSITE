@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { createHistory, historyPush, historyRedo, historyReset, historyUndo, type HistoryCore } from './historyCore';
 
 export interface HistoryApi<T> {
@@ -17,38 +17,47 @@ export interface HistoryApi<T> {
  * history. A version counter re-renders consumers after each mutation.
  */
 export function usePvcHistory<T>(initial: T, limit = 50): HistoryApi<T> {
-  const coreRef = useMemo<{ core: HistoryCore<T> }>(() => ({ core: createHistory(initial) }), []);
+  const coreRef = useRef<HistoryCore<T> | null>(null);
+  if (coreRef.current === null) {
+    coreRef.current = createHistory(initial);
+  }
   const [, setVersion] = useState(0);
 
   const bump = useCallback(() => setVersion((v) => v + 1), []);
 
   const set = useCallback(
     (updater: T | ((prev: T) => T)) => {
-      const { core } = coreRef;
-      const next = typeof updater === 'function' ? (updater as (p: T) => T)(core.present) : updater;
+      const core = coreRef.current;
+      if (!core) return;
+      const prev = core.present;
+      const next = typeof updater === 'function' ? (updater as (p: T) => T)(prev) : updater;
       historyPush(core, next, limit);
-      bump();
+      if (core.present !== prev) bump();
     },
-    [coreRef, limit, bump],
+    [limit, bump],
   );
 
   const reset = useCallback(
     (value: T) => {
-      historyReset(coreRef.core, value);
+      const core = coreRef.current;
+      if (!core) return;
+      historyReset(core, value);
       bump();
     },
-    [coreRef, bump],
+    [bump],
   );
 
   const undo = useCallback(() => {
-    if (historyUndo(coreRef.core)) bump();
-  }, [coreRef, bump]);
+    const core = coreRef.current;
+    if (core && historyUndo(core)) bump();
+  }, [bump]);
 
   const redo = useCallback(() => {
-    if (historyRedo(coreRef.core)) bump();
-  }, [coreRef, bump]);
+    const core = coreRef.current;
+    if (core && historyRedo(core)) bump();
+  }, [bump]);
 
-  const { core } = coreRef;
+  const core = coreRef.current;
   return {
     state: core.present,
     set,

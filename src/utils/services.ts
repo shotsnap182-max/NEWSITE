@@ -5,17 +5,17 @@ export const services: Service[] = [
     id: 'pvc-studio',
     title: 'PVC Card Studio',
     description:
-      'Will help you prepare PVC ID cards, Aadhaar cards and member cards with precise card-size layouts.',
+      'Prepare front and back PVC ID cards locally with CR80 presets, cropping, rotation, and image adjustments.',
     longDescription:
-      'The PVC Card Studio is designed to support laying out standard CR80 (85.6 × 54 mm) plastic cards for professional PVC printing. Planned capabilities include placing front and back sides on one sheet, adding borders and photo cut-outs, and exporting a print-ready file at exact card dimensions.',
+      'Prepare standard CR80 (85.6 × 54 mm) or custom-sized plastic cards in your browser. Upload front and back images independently, check source resolution, crop, rotate, flip, and fine-tune brightness, contrast, and sharpness. A4 sheet layout and PDF export are planned for the next step.',
     icon: 'CreditCard',
     path: '/pvc-studio',
-    status: 'coming-soon',
+    status: 'available',
     features: [
-      'Standard CR80 card sizing (85.6 × 54 mm)',
-      'Front and back side composition',
-      'Perforation guides for sheet cutting',
-      '300 DPI print-ready export',
+      'Standard CR80 and custom card sizing (mm, cm, in)',
+      'Independent front and back image editing',
+      'Interactive crop, rotate, flip, and adjustments',
+      'Local browser-only processing with undo/redo',
     ],
   },
   {

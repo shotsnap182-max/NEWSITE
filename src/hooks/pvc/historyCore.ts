@@ -15,7 +15,17 @@ export function createHistory<T>(initial: T): HistoryCore<T> {
 
 export function historyPush<T>(core: HistoryCore<T>, next: T, limit: number): void {
   if (next === core.present) return;
-  const past = core.past.length >= limit ? [...core.past.slice(core.past.length - limit + 1), core.present] : [...core.past, core.present];
+  const safeLimit = Math.max(0, Math.floor(limit));
+  if (safeLimit === 0) {
+    core.past = [];
+    core.future = [];
+    core.present = next;
+    return;
+  }
+  const past =
+    core.past.length >= safeLimit
+      ? [...core.past.slice(core.past.length - safeLimit + 1), core.present]
+      : [...core.past, core.present];
   core.past = past;
   core.future = [];
   core.present = next;

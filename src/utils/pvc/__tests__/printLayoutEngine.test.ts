@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { A4, computeSheetLayout, pageHeightMm, pageWidthMm } from '@/utils/pvc/printLayoutEngine';
+import {
+  A4,
+  MAX_COPIES,
+  chooseOptimalOrientation,
+  computeCutGuides,
+  computeSheetLayout,
+  pageHeightMm,
+  pageWidthMm,
+  suggestCardOrientationFit,
+} from '@/utils/pvc/printLayoutEngine';
 import type { CardDimensions, PrintSettings } from '@/types/pvc';
 
 const CR80: CardDimensions = { widthMm: 85.6, heightMm: 54 };
@@ -30,12 +39,12 @@ describe('page dimensions', () => {
 });
 
 describe('computeSheetLayout — portrait', () => {
-  it('fits 2 CR80 cards per portrait sheet with margins and gaps', () => {
+  it('fits 2 × 4 = 8 CR80 cards per portrait sheet with margins and gaps', () => {
     const layout = computeSheetLayout(CR80, settings());
     expect(layout.fits).toBe(true);
     expect(layout.gridColumns).toBe(2);
-    expect(layout.gridRows).toBe(5);
-    expect(layout.cardsPerSheet).toBe(10);
+    expect(layout.gridRows).toBe(4);
+    expect(layout.cardsPerSheet).toBe(8);
     expect(layout.orientation).toBe('portrait');
   });
 
@@ -56,12 +65,12 @@ describe('computeSheetLayout — portrait', () => {
 });
 
 describe('computeSheetLayout — landscape', () => {
-  it('uses the wider page for landscape', () => {
+  it('uses the wider page for landscape (3 × 3 = 9 cards per sheet)', () => {
     const layout = computeSheetLayout(CR80, settings({ orientation: 'landscape' }));
     expect(layout.orientation).toBe('landscape');
-    // 297 mm usable width minus 20 mm margins => 277 mm
-    expect(layout.gridColumns).toBe(Math.floor((277 + 3) / (85.6 + 3)));
-    expect(layout.cardsPerSheet).toBeGreaterThan(10);
+    expect(layout.gridColumns).toBe(3);
+    expect(layout.gridRows).toBe(3);
+    expect(layout.cardsPerSheet).toBe(9);
   });
 
   it('landscape fits more columns than portrait', () => {
@@ -71,16 +80,42 @@ describe('computeSheetLayout — landscape', () => {
   });
 });
 
-describe('multi-page layout', () => {
-  it('splits copies across pages', () => {
-    const layout = computeSheetLayout(CR80, settings({ copies: 25 }));
-    expect(layout.pages).toHaveLength(3); // 10 + 10 + 5
-    expect(layout.pages[0].cards).toHaveLength(10);
-    expect(layout.pages[1].cards).toHaveLength(10);
-    expect(layout.pages[2].cards).toHaveLength(5);
+describe('multi-page layout & arrangements', () => {
+  it('handles single-copy layout accurately', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 1 }));
+    expect(layout.pages).toHaveLength(1);
+    expect(layout.pages[0].cards).toHaveLength(1);
+    expect(layout.pages[0].side).toBe('front');
   });
 
-  it('front/back arrangement doubles the pages and separates sides', () => {
+  it('splits 25 copies across 4 portrait pages (8 + 8 + 8 + 1)', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 25, orientation: 'portrait' }));
+    expect(layout.pages).toHaveLength(4);
+    expect(layout.pages.map((p) => p.cards.length)).toEqual([8, 8, 8, 1]);
+  });
+
+  it('splits 25 copies across 3 landscape pages (9 + 9 + 7)', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 25, orientation: 'landscape' }));
+    expect(layout.pages).toHaveLength(3);
+    expect(layout.pages.map((p) => p.cards.length)).toEqual([9, 9, 7]);
+  });
+
+  it('handles large valid copy counts cleanly (500 copies)', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 500, orientation: 'portrait' }));
+    expect(layout.fits).toBe(true);
+    expect(layout.pages).toHaveLength(Math.ceil(500 / 8));
+    const totalCards = layout.pages.reduce((sum, p) => sum + p.cards.length, 0);
+    expect(totalCards).toBe(500);
+  });
+
+  it('rejects copy counts above MAX_COPIES safely', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: MAX_COPIES + 1 }));
+    expect(layout.fits).toBe(false);
+    expect(layout.pages).toHaveLength(0);
+    expect(layout.warnings.join(' ')).toMatch(new RegExp(String(MAX_COPIES)));
+  });
+
+  it('front/back arrangement doubles the pages and preserves matching positions', () => {
     const layout = computeSheetLayout(CR80, settings({ copies: 12, arrangement: 'front-back' }));
     const frontPages = layout.pages.filter((p) => p.side === 'front');
     const backPages = layout.pages.filter((p) => p.side === 'back');
@@ -89,11 +124,103 @@ describe('multi-page layout', () => {
     expect(layout.pages).toHaveLength(4);
     expect(frontPages.every((p) => p.cards.every((c) => c.side === 'front'))).toBe(true);
     expect(backPages.every((p) => p.cards.every((c) => c.side === 'back'))).toBe(true);
+    expect(backPages[0].cards[0].xMm).toBeCloseTo(frontPages[0].cards[0].xMm, 6);
+    expect(backPages[0].cards[0].yMm).toBeCloseTo(frontPages[0].cards[0].yMm, 6);
+  });
+
+  it('back-only arrangement produces only back pages with no front pages', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 5, arrangement: 'back-only' }));
+    expect(layout.pages).toHaveLength(1);
+    expect(layout.pages[0].side).toBe('back');
+    expect(layout.pages[0].cards.every((c) => c.side === 'back')).toBe(true);
+  });
+
+  it('front/back zero-gap warning describes separate sheets rather than columns', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 2, arrangement: 'front-back', gapXMm: 0 }));
+    const joined = layout.warnings.join(' ');
+    expect(joined).toMatch(/separate front and back sheets/i);
+    expect(joined).not.toMatch(/columns/i);
+  });
+
+  it('duplex configuration notes long-edge and short-edge flip without mirroring positions', () => {
+    const longEdge = computeSheetLayout(
+      CR80,
+      settings({ copies: 2, arrangement: 'front-back' }),
+      { duplexMode: 'flip-long-edge' },
+    );
+    const shortEdge = computeSheetLayout(
+      CR80,
+      settings({ copies: 2, arrangement: 'front-back' }),
+      { duplexMode: 'flip-short-edge' },
+    );
+    expect(longEdge.warnings.join(' ')).toMatch(/long-edge flip/i);
+    expect(shortEdge.warnings.join(' ')).toMatch(/short-edge flip/i);
+    expect(longEdge.pages[1].cards[0].xMm).toBeCloseTo(longEdge.pages[0].cards[0].xMm, 6);
+    expect(shortEdge.pages[1].cards[0].yMm).toBeCloseTo(shortEdge.pages[0].cards[0].yMm, 6);
   });
 
   it('front-only layout produces no back pages', () => {
     const layout = computeSheetLayout(CR80, settings({ copies: 5, arrangement: 'front-only' }));
     expect(layout.pages.every((p) => p.side === 'front')).toBe(true);
+  });
+});
+
+describe('orientation optimization & card rotation advisory', () => {
+  it('chooses landscape for CR80 when auto orientation is enabled (9 vs 8)', () => {
+    const result = chooseOptimalOrientation(CR80, settings({ orientation: 'portrait', copies: 25 }));
+    expect(result.orientation).toBe('landscape');
+    expect(result.layout.cardsPerSheet).toBe(9);
+    expect(result.layout.pages).toHaveLength(3);
+  });
+
+  it('reports when rotating the card 90° yields higher capacity without mutating card size', () => {
+    const card: CardDimensions = { widthMm: 85.6, heightMm: 54 };
+    const advice = suggestCardOrientationFit(card, settings({ orientation: 'portrait' }));
+    // On portrait A4: 85.6×54 gives 2×4 = 8; rotated 54×85.6 gives 3×3 = 9!
+    expect(advice.currentPerSheet).toBe(8);
+    expect(advice.rotatedPerSheet).toBe(9);
+    expect(advice.betterWhenRotated).toBe(true);
+  });
+
+  it('respects impossible fit when neither orientation fits', () => {
+    const giant: CardDimensions = { widthMm: 350, heightMm: 350 };
+    const result = chooseOptimalOrientation(giant, settings({ orientation: 'portrait' }));
+    expect(result.layout.fits).toBe(false);
+    expect(result.orientation).toBe('portrait');
+  });
+});
+
+describe('cut guides', () => {
+  it('places trim marks strictly outside card interiors and within A4 page boundaries', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 4, orientation: 'portrait' }));
+    const page = layout.pages[0];
+    const segments = computeCutGuides(page, 'portrait', 2.5, 0.5);
+    expect(segments.length).toBeGreaterThan(0);
+
+    for (const seg of segments) {
+      expect(seg.x1Mm).toBeGreaterThanOrEqual(0);
+      expect(seg.y1Mm).toBeGreaterThanOrEqual(0);
+      expect(seg.x2Mm).toBeLessThanOrEqual(210);
+      expect(seg.y2Mm).toBeLessThanOrEqual(297);
+    }
+
+    // No segment midpoint may lie strictly inside any card box.
+    for (const seg of segments) {
+      const mx = (seg.x1Mm + seg.x2Mm) / 2;
+      const my = (seg.y1Mm + seg.y2Mm) / 2;
+      for (const c of page.cards) {
+        const insideX = mx > c.xMm + 1e-6 && mx < c.xMm + c.widthMm - 1e-6;
+        const insideY = my > c.yMm + 1e-6 && my < c.yMm + c.heightMm - 1e-6;
+        expect(insideX && insideY).toBe(false);
+      }
+    }
+  });
+
+  it('omits zero-length cut guides when a card sits flush against page edge', () => {
+    const layout = computeSheetLayout(CR80, settings({ copies: 1, marginMm: 0, alignH: 'left', alignV: 'top' }));
+    const segments = computeCutGuides(layout.pages[0], 'portrait', 2.5, 0.5);
+    // Top-left ticks are clipped out; bottom-right ticks remain visible (2 per corner = 4 minus clipped).
+    expect(segments.length).toBe(4);
   });
 });
 
@@ -108,6 +235,27 @@ describe('card geometry invariants', () => {
         expect(card.yMm + card.heightMm).toBeLessThanOrEqual(297 + 1e-9);
         expect(Number.isFinite(card.xMm)).toBe(true);
         expect(Number.isFinite(card.yMm)).toBe(true);
+      }
+      for (let i = 0; i < page.cards.length; i += 1) {
+        for (let j = i + 1; j < page.cards.length; j += 1) {
+          const a = page.cards[i];
+          const b = page.cards[j];
+          const overlapX = a.xMm < b.xMm + b.widthMm && b.xMm < a.xMm + a.widthMm;
+          const overlapY = a.yMm < b.yMm + b.heightMm && b.yMm < a.yMm + a.heightMm;
+          expect(overlapX && overlapY).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('landscape cards stay inside the 297 × 210 mm page and do not overlap', () => {
+    const layout = computeSheetLayout(CR80, settings({ orientation: 'landscape', copies: 18 }));
+    for (const page of layout.pages) {
+      for (const card of page.cards) {
+        expect(card.xMm).toBeGreaterThanOrEqual(10 - 1e-9);
+        expect(card.yMm).toBeGreaterThanOrEqual(10 - 1e-9);
+        expect(card.xMm + card.widthMm).toBeLessThanOrEqual(297 + 1e-9);
+        expect(card.yMm + card.heightMm).toBeLessThanOrEqual(210 + 1e-9);
       }
       for (let i = 0; i < page.cards.length; i += 1) {
         for (let j = i + 1; j < page.cards.length; j += 1) {
